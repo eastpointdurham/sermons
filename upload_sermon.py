@@ -165,7 +165,8 @@ def on_or_after_cutoff(service_date, since):
 
 def match_doc_date_line(text):
     m = re.match(
-        r"^\**\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s*\**\s*(\d{1,2})\b",
+        r"^\**\s*(?:(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*\.?,?\s+)?"   # "Sun, Nov 29"
+        r"(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s*\**\s*(\d{1,2})\b",
         text.strip(), re.I)
     if not m:
         return None
@@ -215,7 +216,7 @@ def normalise_scripture(s):
 
 def split_entry(rest):
     s = re.sub(r"\*+", "", rest)
-    s = re.sub(r"^[\s\-–—:]+", "", s).strip()
+    s = re.sub(r"^[\s\-–—:·]+", "", s).strip()             # "Thu, Dec 24 · Christmas Eve"
     s = re.sub(r"\b(NIV|ESV|NLT|MSG|KJV|NASB|CSB)\b", "", s).strip()
 
     scripture = ""
@@ -265,34 +266,52 @@ def read_planning_doc(docs, doc_id=None):
             year, prev_month = int(heading.group(1)), None
             continue
 
-        hit = match_doc_date_line(text)
-        if not hit:
+        # Several weeks can share one paragraph, split by soft line breaks (the
+        # Advent block): each dated line is an entry, and the lines under it
+        # can supply its scripture ("El Roi, ... (Gen 16:13; Luke 1:48).").
+        lines = [l.strip() for l in text.split("\x0b") if l.strip()]
+        if not match_doc_date_line(lines[0]):
             bold = [r.get("textRun", {}).get("textStyle", {}).get("bold")
                     for r in runs if r.get("textRun", {}).get("content", "").strip()]
+            named = re.match(r"^[\w\s]*\bSeries\s*[-–—:]\s*(\S.*)$", text.replace("*", ""), re.I)
             if bold and all(bold) and 5 < len(text) < 200:
                 series = re.sub(r"\([^)]*\)", " ", text.replace("*", ""))
                 series = re.sub(r"\s{2,}", " ", series).strip(" :-–—")
+            elif named and len(text) < 120:               # "Advent Series - The God Who..."
+                series = named.group(1).strip()
             continue
 
-        month, day, consumed = hit
-        if prev_month is not None and month < prev_month:
-            year += 1
-        prev_month = month
+        last = None
+        for line in lines:
+            hit = match_doc_date_line(line)
+            if not hit:
+                if last is not None and not entries[last]["scripture"]:
+                    _, found = split_entry(line)
+                    entries[last]["scripture"] = found
+                continue
+            last = None
+            month, day, consumed = hit
+            if prev_month is not None and month < prev_month:
+                year += 1
+            prev_month = month
 
-        title, scripture = split_entry(text[consumed:])
-        try:
-            key = date(year, month, day)
-        except ValueError:
-            continue
-        if key not in entries:
-            entries[key] = {
-                "title": title,
-                "scripture": scripture,
-                # "(standalone)" on the line: a one-off inside a series' run
-                "series": "" if re.search(r"\bstand-?\s?alone\b", text, re.I) else series,
-                "preacher": extract_preacher(text),
-                "guest": is_guest(text),
-            }
+            title, scripture = split_entry(line[consumed:])
+            # Advent weeks lead with the candle theme: "Hope – The God Who Sees."
+            title = re.sub(r"^(Hope|Peace|Joy|Love)\s+-\s+(?=\S)", "", title)
+            try:
+                key = date(year, month, day)
+            except ValueError:
+                continue
+            if key not in entries:
+                entries[key] = {
+                    "title": title,
+                    "scripture": scripture,
+                    # "(standalone)" on the line: a one-off inside a series' run
+                    "series": "" if re.search(r"\bstand-?\s?alone\b", line, re.I) else series,
+                    "preacher": extract_preacher(line),
+                    "guest": is_guest(line),
+                }
+                last = key
     return entries
 
 
@@ -356,6 +375,44 @@ def description_footer(scripture=""):
     ])
 
 
+NOTES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "description_notes.json")
+
+
+def description_note(service_date=None, video_id=None):
+    """A line for one Sunday's description, kept in description_notes.json by
+    service date ("2026-11-29": "Artwork used with permission from ..."): an
+    artwork credit, say. Public text only: this repo is public. Looked up by
+    video id through uploaded_sermons.json when the date is not to hand."""
+    try:
+        with open(NOTES_FILE, encoding="utf-8") as f:
+            notes = json.load(f)
+    except (OSError, ValueError):
+        return ""
+    if service_date is None and video_id:
+        try:
+            with open(os.path.join(os.path.dirname(NOTES_FILE), STATE_FILE), encoding="utf-8") as f:
+                state = json.load(f)
+        except (OSError, ValueError):
+            state = []
+        service_date = next((r["service_date"] for r in state if r.get("video_id") == video_id), None)
+    if service_date is None:
+        return ""
+    key = service_date.isoformat() if hasattr(service_date, "isoformat") else str(service_date)[:10]
+    return str(notes.get(key) or "").strip()
+
+
+def with_note(description, note):
+    """The description with the note added just above the closing footer
+    (once: a description that already carries it is returned unchanged)."""
+    if not note or note in description:
+        return description
+    footer = f"{CHURCH_NAME} · Sundays"
+    at = description.find(footer)
+    if at < 0:
+        return description.rstrip() + "\n\n" + note
+    return description[:at].rstrip() + "\n\n" + note + "\n\n" + description[at:]
+
+
 def build_description(entry, service_date):
     pretty = service_date.strftime("%B %-d, %Y")
     lines = []
@@ -367,6 +424,9 @@ def build_description(entry, service_date):
         lines.append(f"Scripture: {entry['scripture']}")
     if entry and entry["series"]:
         lines.append(f"Series: {entry['series']}")
+    note = description_note(service_date)
+    if note:
+        lines += ["", note]
     lines += ["", description_footer(entry["scripture"] if entry else "")]
     return "\n".join(lines)[:4900]
 
@@ -661,15 +721,22 @@ def repair(drive, state, videos):
             print(f"  mp3 in Drive: {up.get('webViewLink')}")
 
     title = build_title(entry, service_date)
+    note = description_note(service_date)
     if title == record["title"]:
         print("  title already matches the planning doc")
-    elif DRY_RUN:
-        print(f"  [dry run] would retitle the draft: {title}")
-    else:
-        retitle(youtube_service(), record["video_id"], title)
-        record["title"] = title
-        save_state(state)
-        print(f"  draft retitled: {title}")
+    if DRY_RUN:
+        if title != record["title"]:
+            print(f"  [dry run] would retitle the draft: {title}")
+        if note:
+            print(f"  [dry run] would add to the description: {note}")
+    elif title != record["title"] or note:
+        changed = retitle(youtube_service(), record["video_id"], title, note)
+        if title != record["title"]:
+            record["title"] = title
+            save_state(state)
+            print(f"  draft retitled: {title}")
+        if note:
+            print(f"  description note {'added' if changed else 'already there'}: {note}")
 
     if AUTO_THUMBNAILS and not DRY_RUN:
         import thumbnail                       # never raises; logs and moves on
@@ -678,17 +745,23 @@ def repair(drive, state, videos):
     return 0
 
 
-def retitle(youtube, video_id, title):
-    """Set a draft's title, keeping its description, tags, category and privacy
-    (videos.update replaces the whole snippet, so the rest is sent back)."""
+def retitle(youtube, video_id, title, note=""):
+    """Set a draft's title (and add a description note, if any), keeping the rest
+    of its description, tags, category and privacy (videos.update replaces the
+    whole snippet, so the rest is sent back). True if the note was added."""
     snip = youtube.videos().list(part="snippet", id=video_id).execute()["items"][0]["snippet"]
+    old = snip.get("description", "")
+    description = with_note(old, note)
+    if title == snip.get("title") and description == old:
+        return False
     youtube.videos().update(part="snippet", body={"id": video_id, "snippet": {
         "title": title,
         "categoryId": snip.get("categoryId", YOUTUBE_CATEGORY_ID),
-        "description": snip.get("description", ""),
+        "description": description,
         "tags": snip.get("tags", []),
         "defaultLanguage": snip.get("defaultLanguage", "en"),
     }}).execute(num_retries=NET_RETRIES)
+    return description != old
 
 
 def added_time(video, seen, now):

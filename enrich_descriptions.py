@@ -37,7 +37,7 @@ except ImportError:
 
 
 NEW_SERMONS_FILE = "new_sermons.json"
-from upload_sermon import description_footer
+from upload_sermon import description_footer, description_note
 MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-opus-5")
 DRY_RUN = os.environ.get("DRY_RUN") == "1"
 
@@ -277,6 +277,9 @@ def compose(sermon, client, cues=None):
         body += f"\nScripture: {sermon['scripture']}"
     if sermon.get("preacher"):
         body += f"\nPreacher: {sermon['preacher']}"
+    note = description_note(video_id=sermon.get("id"))     # e.g. an artwork credit
+    if note:
+        body += f"\n\n{note}"
     body += f"\n\n{description_footer(sermon.get('scripture', ''))}\n"
     return body[:4900], trim_tags(tags)
 

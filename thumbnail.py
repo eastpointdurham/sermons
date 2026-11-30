@@ -476,10 +476,45 @@ def set_on_youtube(youtube, video_id, path):
                              media_body=MediaFileUpload(path, mimetype="image/jpeg")).execute()
 
 
+def custom_name(files, service_date):
+    """A hand-made thumbnail for that Sunday in Thumbnails, named
+    "Thumbnail 2026-11-29 (custom).jpg" (or .png), or None."""
+    want = f"thumbnail {service_date.isoformat()} (custom)"
+    return next((f for f in files
+                 if os.path.splitext(f["name"])[0].strip().lower() == want
+                 and os.path.splitext(f["name"])[1].lower() in (".jpg", ".jpeg", ".png")), None)
+
+
+def fit_for_youtube(src, out_path):
+    """1280x720 JPEG under YouTube's 2 MB limit, cropped to 16:9 if need be."""
+    from PIL import ImageOps
+    img = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
+    img = ImageOps.fit(img, (1280, 720), Image.LANCZOS)
+    img.save(out_path, "JPEG", quality=92, optimize=True)
+    return out_path
+
+
+def custom_thumbnail(drive, service_date, sermons_folder, workdir):
+    thumbs = _folder(drive, "THUMBNAILS_FOLDER_ID", "Thumbnails", sermons_folder)
+    f = custom_name(sc.list_folder(drive, thumbs), service_date)
+    if not f:
+        return None
+    src = os.path.join(workdir, "custom" + os.path.splitext(f["name"])[1].lower())
+    sc.download(drive, f["id"], src)
+    print(f"  custom thumbnail: {f['name']}", flush=True)
+    return fit_for_youtube(src, os.path.join(workdir, "custom-youtube.jpg"))
+
+
 def add_thumbnail(drive, youtube, entry, service_date, video_id, sermons_folder):
-    """Make and set a thumbnail. Never raises: a thumbnail is not worth a lost upload."""
+    """Set the hand-made thumbnail for that Sunday if Thumbnails has one, else make
+    and set one. Never raises: a thumbnail is not worth a lost upload."""
     try:
         with tempfile.TemporaryDirectory() as tmp:
+            custom = custom_thumbnail(drive, service_date, sermons_folder, tmp)
+            if custom:
+                set_on_youtube(youtube, video_id, custom)
+                print("  custom thumbnail set on the draft", flush=True)
+                return
             path, link = make(drive, entry, service_date, sermons_folder, tmp)
             print(f"  thumbnail in Drive: {link}", flush=True)
             set_on_youtube(youtube, video_id, path)

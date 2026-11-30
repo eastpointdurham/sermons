@@ -248,6 +248,65 @@ check("series resumes after a standalone", plan2[date(2025, 10, 11)]["series"],
 check("standalone description has no series line",
       "Series:" in U.build_description(plan2[date(2025, 10, 4)], date(2026, 10, 4)), False)
 
+# The Advent block (2026): weekday before the date, every week in one paragraph
+# split by soft line breaks, scripture on the line under each title, and a
+# plain (not bold) "Advent Series - ..." line naming the series.
+plan3 = U.read_planning_doc(_FakeDocs([
+    ("ALL IN: Following Jesus in the Gospel of Mark", True),
+    ("Nov. 22 - Mark 3:20-35 - Jesus Makes Us Family", False),
+    ("Advent Series - The God Who\u2026", False),
+    ("Sun, Nov 29 \u2013 Hope \u2013 El Roi: The God who Sees. \x0b\t\tEl Roi, \"the God who sees\" "
+     "(Gen 16:13; Luke 1:48).\x0b\t\tFor anyone who's felt overlooked.\x0b\x0b"
+     "Sun, Dec 6  \u2013 Peace \u2013 The God Who Brings Peace. \x0b\t\tYahweh Shalom, \"the LORD is peace\" "
+     "(Judg 6:24; Isa 9:6; Luke 2:14). \x0b\t\tFor anyone running on anxiety.\x0b*** New Member "
+     "Presentations + Corporate Communion***\x0b"
+     "Thu, Dec 24 \u00b7 Christmas Eve \u2013 The God Who Comes Near. \x0b\t\tImmanuel (Isa 7:14; Matt 1:21\u201323).", False),
+    ("Dec. 27 - New Years \u2013 Testimonies", False),
+]), "x")
+_nov29 = plan3.get(date(2025, 11, 29), {})
+check("weekday-led date line read", bool(_nov29), True)
+check("advent title, theme word dropped", _nov29.get("title"), "El Roi: The God who Sees")
+check("advent scripture from the line below", _nov29.get("scripture"), "Gen 16:13")
+check("plain 'Advent Series -' line names the series", _nov29.get("series"), "The God Who\u2026")
+check("second week in the same paragraph", plan3.get(date(2025, 12, 6), {}).get("title"), "The God Who Brings Peace")
+check("second week scripture", plan3.get(date(2025, 12, 6), {}).get("scripture"), "Judg 6:24")
+check("Christmas Eve read", plan3.get(date(2025, 12, 24), {}).get("title"), "Christmas Eve - The God Who Comes Near")
+check("week after the block keeps the year", date(2025, 12, 27) in plan3, True)
+check("week before the block keeps its series", plan3[date(2025, 11, 22)]["series"],
+      "ALL IN: Following Jesus in the Gospel of Mark")
+
+# Description notes (an artwork credit) and hand-made thumbnails -----------
+_credit = "Artwork used with permission from Scott Erickson (@Scottthepainter)."
+check("note for a dated Sunday", U.description_note(date(2026, 11, 29)), _credit)
+check("no note for other Sundays", U.description_note(date(2026, 11, 22)), "")
+check("note found by video id", U.description_note(video_id="gfY5matiTUk"), _credit)
+check("no note for an unknown video", U.description_note(video_id="nope"), "")
+_desc = U.build_description({"title": "The God who Sees", "scripture": "Gen 16:13", "series": "The God Who\u2026",
+                             "preacher": "Peter Frey", "guest": False}, date(2026, 11, 29))
+check("credit in the upload description", _credit in _desc, True)
+check("credit sits above the footer", _desc.index(_credit) < _desc.index("Eastpoint Church · Sundays"), True)
+_plain = "Words.\n\nEastpoint Church · Sundays at 10am\nPlan a visit"
+_noted = U.with_note(_plain, _credit)
+check("note added above the footer", _noted, "Words.\n\n" + _credit + "\n\nEastpoint Church · Sundays at 10am\nPlan a visit")
+check("note added once", U.with_note(_noted, _credit), _noted)
+check("no footer: note goes at the end", U.with_note("Words.", "N"), "Words.\n\nN")
+check("empty note changes nothing", U.with_note(_plain, ""), _plain)
+
+import thumbnail as TH                                         # noqa: E402
+_th = [{"name": "Thumbnail 2026-11-29.jpg"}, {"name": "Thumbnail 2026-11-29 (community option 1).jpg"},
+       {"name": "Thumbnail 2026-11-29 (custom).JPG"}, {"name": "Thumbnail 2026-11-22 (custom).png"}]
+check("custom thumbnail found by date", (TH.custom_name(_th, date(2026, 11, 29)) or {}).get("name"),
+      "Thumbnail 2026-11-29 (custom).JPG")
+check("no custom thumbnail, none picked", TH.custom_name(_th[:2], date(2026, 11, 29)), None)
+import tempfile as _tf, os as _os                              # noqa: E402
+from PIL import Image as _Im                                   # noqa: E402
+with _tf.TemporaryDirectory() as _d:
+    _src = _os.path.join(_d, "in.png")
+    _Im.new("RGB", (1920, 1080), (200, 180, 90)).save(_src)
+    _out = TH.fit_for_youtube(_src, _os.path.join(_d, "out.jpg"))
+    check("custom thumbnail sized for YouTube", _Im.open(_out).size, (1280, 720))
+    check("custom thumbnail under 2 MB", _os.path.getsize(_out) < 2_000_000, True)
+
 # soundboard audio ---------------------------------------------------------
 import board_audio as BA                                       # noqa: E402
 from datetime import datetime as _dt, timezone as _tz          # noqa: E402
@@ -386,7 +445,7 @@ _sys.modules["thumbnail"] = _types.SimpleNamespace(
 U.prepare_source, U.extract_audio, U.upload_file = _prep, _mp3, _up
 U.list_folder = lambda drive, folder: list(_podcast)
 U.read_planning_doc, U.docs_service, U.youtube_service = (lambda docs: _plan), (lambda: None), (lambda: None)
-U.retitle = lambda yt, vid, title: _calls.append(f"retitle {vid}: {title.split(' | ')[0]}")
+U.retitle = lambda yt, vid, title, note="": _calls.append(f"retitle {vid}: {title.split(' | ')[0]}") or bool(note)
 U.save_state = lambda state: None
 U.AUTO_THUMBNAILS, U.REPAIR_DATE = True, "2026-10-18"
 
