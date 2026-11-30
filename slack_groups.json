@@ -1,0 +1,7 @@
+{
+  "_note": "Planning Center People lists kept in step with Slack channels by slack_groups_sync.py (daily). People on a list are invited to its channel, matched by email. Nobody is ever removed: once a week the sync sends SLACK_REPORT_USER a private Slack message listing channel members who are no longer on the list and list members with no Slack account. The bot must be a member of each channel (/invite @Eastpoint Sync).",
+  "groups": [
+    {"pco_list_id": "5417784", "pco_list_name": "Eastpoint Men", "slack_channel": "men-at-eastpoint"},
+    {"pco_list_id": "5417849", "pco_list_name": "Eastpoint Women", "slack_channel": "women-at-eastpoint"}
+  ]
+}

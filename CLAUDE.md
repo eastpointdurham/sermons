@@ -23,6 +23,12 @@ Drive "Sermons" folder into a private YouTube draft, a podcast MP3, a transcript
   Google Doc plan, plan.json and transcript_words.json. The workflow's `cut` input
   (natural | both) and `style` in brand.json bring back the other versions.
 
+- `slack_groups.yml` (daily) → `slack_groups_sync.py`: PCO People lists "Eastpoint
+  Men"/"Eastpoint Women" → #men-at-eastpoint/#women-at-eastpoint (`slack_groups.json`).
+  Matched by email. Adds only people who already have a Slack account, never invites
+  anyone to the workspace, never removes. Every Monday it sends a private DM to
+  SLACK_REPORT_USER with names. The log shows counts only (public repo).
+
 ## ElevenLabs (`eleven.py`, ELEVENLABS_API_KEY, Creator plan)
 - Scribe transcribes each sermon once, in the reels run (verbatim, so it also finds
   the ums); Whisper is the fallback. `build_site.py` reads that transcript from the
@@ -65,14 +71,15 @@ online; that list is kept privately, never in this repo. Ask Peter before adding
 GOOGLE_CLIENT_ID/SECRET (OAuth client "Eastpoint Sermons", Desktop, project
 silver-ivy-500800-m9, Internal), GOOGLE_DRIVE_REFRESH_TOKEN (= GOOGLE_REFRESH_TOKEN),
 GOOGLE_YOUTUBE_REFRESH_TOKEN, ANTHROPIC_API_KEY, YOUTUBE_API_KEY, ELEVENLABS_API_KEY,
-PCO_APP_ID/PCO_SECRET (Planning Center personal access token, links page events).
+PCO_APP_ID/PCO_SECRET (Planning Center personal access token, links page events and
+Slack group sync), SLACK_BOT_TOKEN (Slack app "Eastpoint Sync"); repo variable SLACK_REPORT_USER.
 Mint tokens with `python3 get_refresh_token.py drive|youtube`.
 
 ## Rules
 - Never commit media, fonts, tokens, or unpublished sermon text (public repo).
   `Claude outputs/`, `social/fonts/`, `social_out/` are gitignored.
 - Keep `opencv-python-headless<5` (OpenCV 5 removed the Haar face detector).
-- Run all four `test_*.py` scripts before pushing.
+- Run all five `test_*.py` scripts before pushing.
 - Never paste sermon text, member names or private details into GitHub issues or
   commit messages; the repo is public.
 - Never print or share secret values. Collaborators run workflows with the repo's
