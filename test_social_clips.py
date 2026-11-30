@@ -584,6 +584,33 @@ if _m:
                               "-af", AU.clean_filter({"floor": -50.0, "speech": -20.0}, _m), "-f", "null", "-"],
                              capture_output=True, text=True)
         check("ffmpeg runs the neural denoiser", _ff.returncode == 0)
+# hiss above the voice's range (the camera, 2026-11-29): band cut + firm FFT
+_hf = AU.clean_filter({"floor": -69.5, "speech": -21.6, "hf_gap": 0.1}, "/m/std.rnnn")
+check("high hiss: band above 9 kHz cut", _hf.count(f"lowpass=f={AU.HISS_HF_HZ}") == 2)
+check("high hiss: firm FFT pass, no neural denoise", f"nr={AU.HISS_NR}:" in _hf and "arnndn" not in _hf)
+check("high hiss: rumble still out", _hf.startswith("highpass=f=75"))
+_ok = AU.clean_filter({"floor": -34.8, "speech": -13.5, "hf_gap": 14.1}, "/m/std.rnnn")   # the iPhone clip
+check("voice with real highs: band kept", "lowpass" not in _ok)
+check("no hf measure: as before", AU.clean_filter({"floor": -75.7, "speech": -29.2}, "/m/std.rnnn") == _clean)
+with tempfile.TemporaryDirectory() as _t:
+    _hw, _cw = os.path.join(_t, "hiss.wav"), os.path.join(_t, "clean.wav")
+    # "voice" (a tone, 2 s on, 2 s off) over steady hiss above 9 kHz ...
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=a=0.02:d=8:r=48000",
+                    "-f", "lavfi", "-i", "sine=f=220:d=8:r=48000", "-filter_complex",
+                    "[0]highpass=f=10000:poles=2,highpass=f=10000:poles=2[h];"
+                    "[1]volume='if(lt(mod(t,4),2),0.3,0)':eval=frame[s];[h][s]amix=2:normalize=0", _hw], check=True)
+    # ... and a voice whose highs (sibilance) come and go with it, over near silence
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=a=0.05:d=8:r=48000",
+                    "-f", "lavfi", "-i", "sine=f=220:d=8:r=48000", "-filter_complex",
+                    "[0]highpass=f=10000,volume='if(lt(mod(t,4),2),1,0.001)':eval=frame[h];"
+                    "[1]volume='if(lt(mod(t,4),2),0.3,0.0005)':eval=frame[s];[h][s]amix=2:normalize=0", _cw], check=True)
+    _lh, _lc = AU.measure(_hw), AU.measure(_cw)
+    check("measure: steady high hiss has no gap", _lh.get("hf_gap", 99) < AU.HISS_HF_GAP)
+    check("measure: highs that follow the voice have a gap", _lc.get("hf_gap", 0) > AU.HISS_HF_GAP)
+    check("high hiss recording gets the band cut", "lowpass" in AU.filters(_hw)[0])
+    _ff = subprocess.run(["ffmpeg", "-v", "error", "-i", _hw, "-af", AU.filters(_hw)[0] + ",loudnorm=I=-14",
+                          "-f", "null", "-"], capture_output=True, text=True)
+    check("ffmpeg accepts the high-hiss chain", _ff.returncode == 0)
 os.environ["AUDIO_CLEAN"] = "off"
 check("audio cleaning can be switched off", AU.filters("none.wav")[0] == "")
 del os.environ["AUDIO_CLEAN"]

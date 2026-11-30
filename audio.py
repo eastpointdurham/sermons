@@ -25,6 +25,15 @@ softest 10% of word endings by about 7 dB and the pauses by 31 dB; the clean
 path costs them under 1 dB. RNNoise followed by FFT compounds, so the noisy
 path has no FFT pass.
 
+A third case, found on the 2026-11-29 sermon: camera audio whose hiss sits
+almost all above 8 kHz, as loud in the pauses as under the words there. The
+floor above is measured at 16 kHz, so it cannot see that hiss and calls the
+recording clean; the loudness step then lifts it to a plain white noise. So the
+band above 9 kHz is measured too (pauses against speech, at 48 kHz). When it
+holds nothing but hiss (speech no more than HISS_HF_GAP dB over the pauses
+there), that band is cut (a voice has almost nothing up there) and a firm FFT
+pass takes the rest: on that sermon, pauses from 21 dB to 61 dB under the voice.
+
 AUDIO_CLEAN=off leaves the audio as it was.
 """
 
@@ -44,6 +53,10 @@ RNN_DIR = os.path.join(os.path.expanduser("~"), ".cache", "eastpoint")
 RNN_MIX = 0.6               # 40% original: keeps word endings and music under the voice
 RNN_BELOW_SNR = 35          # dB voice over hiss: only a recording noisier than this gets RNNoise
 CLEAN_NR = 10               # dB, the light FFT pass for a clean recording
+HISS_HF_HZ = 9000           # above this a voice has little; a camera's hiss has a lot
+HISS_HF_GAP = 6             # dB speech over pauses above HISS_HF_HZ: less, and it is hiss
+HISS_NR = 20                # dB, the FFT pass once the hiss band is cut
+HISS_NF = -50
 
 
 def rnn_model():
@@ -73,7 +86,44 @@ def measure(path, start=0.0, dur=None):
         return None
     frames = x[:len(x) // FRAME * FRAME].reshape(-1, FRAME)
     db = 20 * np.log10(np.sqrt((frames.astype(np.float64) ** 2).mean(axis=1)) + 1e-9)
-    return {"floor": float(np.percentile(db, 10)), "speech": float(np.percentile(db, 95))}
+    out = {"floor": float(np.percentile(db, 10)), "speech": float(np.percentile(db, 95))}
+    hf = _hf_frames(path, start, dur, len(db))
+    if hf is not None:
+        n = min(len(hf), len(db))
+        d, h = db[:n], hf[:n]
+        pause, speech = h[d < np.percentile(d, 15)], h[d > np.percentile(d, 70)]
+        if len(pause) and len(speech):
+            out["hf_gap"] = float(np.median(speech) - np.median(pause))
+    return out
+
+
+def _hf_frames(path, start, dur, n_frames):
+    """dB per 50 ms frame of the band above HISS_HF_HZ, at 48 kHz, read in
+    chunks so a whole sermon never sits in memory. None if it cannot be read."""
+    cmd = ["ffmpeg", "-v", "error", "-ss", f"{start:.3f}"]
+    if dur:
+        cmd += ["-t", f"{dur:.3f}"]
+    cmd += ["-i", path, "-vn", "-ac", "1", "-ar", "48000",
+            "-af", f"highpass=f={HISS_HF_HZ}:poles=2,highpass=f={HISS_HF_HZ}:poles=2",
+            "-f", "f32le", "-"]
+    step = 2400 * 4                                    # one 50 ms frame of f32 at 48 kHz
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        out, buf = [], b""
+        while True:
+            chunk = proc.stdout.read(step * 200)
+            if not chunk:
+                break
+            buf += chunk
+            usable = len(buf) // step * step
+            if usable:
+                fr = np.frombuffer(buf[:usable], np.float32).reshape(-1, 2400).astype(np.float64)
+                out.append(20 * np.log10(np.sqrt((fr ** 2).mean(axis=1)) + 1e-9))
+                buf = buf[usable:]
+        proc.wait()
+        return np.concatenate(out) if out else None
+    except Exception:
+        return None
 
 
 def clean_filter(levels, model=None):
@@ -84,6 +134,10 @@ def clean_filter(levels, model=None):
         return parts[0]
     floor, speech = levels["floor"], levels["speech"]
     snr = speech - floor
+    if levels.get("hf_gap") is not None and levels["hf_gap"] < HISS_HF_GAP and speech > -60:
+        # hiss above the voice's range: cut that band, then a firm FFT pass
+        lp = f"lowpass=f={HISS_HF_HZ}:poles=2"
+        return ",".join(parts + [lp, lp, f"afftdn=nr={HISS_NR}:nf={HISS_NF}:tn=1"])
     if floor > -80 and snr > 12:                      # there is hiss to take out, and a voice above it
         thr = 10 ** ((floor + 0.4 * snr) / 20)       # well below speech, above the hiss
         if model and snr < RNN_BELOW_SNR:
@@ -116,5 +170,7 @@ def filters(path, start=0.0, dur=None):
     if levels:
         info.update({k: round(v, 1) for k, v in levels.items()})
     model = rnn_model()
-    info["denoise"] = "rnnoise" if model else "fft"
-    return clean_filter(levels, model), info
+    chain = clean_filter(levels, model)
+    info["denoise"] = ("high hiss: band cut + fft" if "lowpass" in chain
+                       else "rnnoise" if "arnndn" in chain else "fft" if "afftdn" in chain else "none")
+    return chain, info
