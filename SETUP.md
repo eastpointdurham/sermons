@@ -172,6 +172,35 @@ It reads three Drive folders next to "Sermons":
 YouTube only accepts custom thumbnails from a phone-verified channel. To remake one:
 Actions › **Make Sermon Thumbnail** › Run workflow with the Sunday's date.
 
+## Men's & women's Slack channels
+
+`slack_groups.yml` runs daily and keeps the Planning Center People lists **Eastpoint
+Men** and **Eastpoint Women** in step with **#men-at-eastpoint** and
+**#women-at-eastpoint** (mapping in `slack_groups.json`).
+
+- People are matched by any email on their Planning Center profile, then by phone
+  number (the phone on their Slack profile). A phone match only counts if the first
+  name or nickname also agrees, because households share numbers. Otherwise it is listed
+  in the report as a possible match, and nobody is added. Only people who **already
+  have a Slack account** are added to the channel. Nobody is invited to the workspace.
+- Nobody is ever removed. Every Monday, `SLACK_REPORT_USER` gets a private Slack
+  message listing who was added, channel members no longer on the list, and list
+  members with no Slack account.
+- The Actions log shows counts only, never names, because this repo is public.
+
+One-time setup:
+1. api.slack.com/apps › Create New App › From scratch, "Eastpoint Sync". Under OAuth &
+   Permissions, add these bot scopes: `channels:read`, `channels:manage`, `groups:read`,
+   `groups:write`, `users:read`, `users:read.email`, `chat:write`, `im:write`.
+   Install it to the workspace and copy the Bot User OAuth Token (`xoxb-…`).
+2. Add it as the repo secret `SLACK_BOT_TOKEN`. `PCO_APP_ID`/`PCO_SECRET` are already set.
+3. Add the repo variable `SLACK_REPORT_USER` with your Slack member ID (profile ›
+   ⋮ › Copy member ID).
+4. In each channel, type `/invite @Eastpoint Sync`. The bot can only add people to
+   channels it is in.
+5. Actions › **Sync Men's & Women's Slack Channels** › Run workflow, with "dry run"
+   ticked first, then for real.
+
 ## Tests
 
 ```
@@ -179,4 +208,5 @@ python3 test_upload_sermon.py
 python3 test_privacy_handling.py
 python3 test_enrich_descriptions.py
 python3 test_social_clips.py
+python3 test_slack_groups_sync.py
 ```

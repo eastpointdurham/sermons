@@ -1,0 +1,42 @@
+name: Sync Men's & Women's Slack Channels
+
+on:
+  schedule:
+    # Daily at 7:41 am Eastern (11:41 UTC), off the hour so GitHub doesn't drop it.
+    - cron: '41 11 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only count, change nothing'
+        type: boolean
+        default: false
+      report:
+        description: 'Send the private Slack report to SLACK_REPORT_USER'
+        type: choice
+        options: [weekly, always, never]
+        default: always
+
+concurrency:
+  group: slack-groups
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Sync Planning Center lists to Slack
+        env:
+          PCO_APP_ID: ${{ secrets.PCO_APP_ID }}
+          PCO_SECRET: ${{ secrets.PCO_SECRET }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_REPORT_USER: ${{ vars.SLACK_REPORT_USER }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+          REPORT: ${{ inputs.report || 'weekly' }}
+        run: python slack_groups_sync.py
