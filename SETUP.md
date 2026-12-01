@@ -178,9 +178,11 @@ Actions › **Make Sermon Thumbnail** › Run workflow with the Sunday's date.
 Men** and **Eastpoint Women** in step with **#men-at-eastpoint** and
 **#women-at-eastpoint** (mapping in `slack_groups.json`).
 
-- People are matched by any email on their Planning Center profile. Only people who
-  **already have a Slack account** are added to the channel. Nobody is invited to the
-  workspace.
+- People are matched by any email on their Planning Center profile, then by phone
+  number (the phone on their Slack profile). A phone match only counts if the first
+  name or nickname also agrees, because households share numbers. Otherwise it is listed
+  in the report as a possible match, and nobody is added. Only people who **already
+  have a Slack account** are added to the channel. Nobody is invited to the workspace.
 - Nobody is ever removed. Every Monday, `SLACK_REPORT_USER` gets a private Slack
   message listing who was added, channel members no longer on the list, and list
   members with no Slack account.

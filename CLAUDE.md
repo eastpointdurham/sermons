@@ -25,7 +25,8 @@ Drive "Sermons" folder into a private YouTube draft, a podcast MP3, a transcript
 
 - `slack_groups.yml` (daily) → `slack_groups_sync.py`: PCO People lists "Eastpoint
   Men"/"Eastpoint Women" → #men-at-eastpoint/#women-at-eastpoint (`slack_groups.json`).
-  Matched by email. Adds only people who already have a Slack account, never invites
+  Matched by email, then phone (a phone match also needs the first name to agree, since
+  households share numbers; otherwise it is reported, not added). Adds only people who already have a Slack account, never invites
   anyone to the workspace, never removes. Every Monday it sends a private DM to
   SLACK_REPORT_USER with names. The log shows counts only (public repo).
 

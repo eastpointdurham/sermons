@@ -3,7 +3,8 @@ Keep the Planning Center men's and women's lists in step with their Slack channe
 
 For each entry in slack_groups.json:
   - read the Planning Center People list (its people and their email addresses),
-  - match each person to a Slack account by email,
+  - match each person to a Slack account by email, then by phone number (a phone
+    match also needs the first name to agree, since households share numbers),
   - invite anyone on the list who isn't in the channel yet.
 
 Nobody is removed. Once a week (Mondays, or any manual run with REPORT=always) the
@@ -39,32 +40,81 @@ SLACK_API = "https://slack.com/api/"
 
 # --- pure logic (tested in test_slack_groups_sync.py) -----------------------
 
+def norm_phone(number):
+    """Last 10 digits of a US phone number, or None if it is too short to trust."""
+    digits = "".join(ch for ch in (number or "") if ch.isdigit())
+    return digits[-10:] if len(digits) >= 10 else None
+
+
+def _first(word):
+    return "".join(ch for ch in (word or "").split(" ")[0].lower() if ch.isalpha())
+
+
 def people_from_list_page(page):
-    """{person_id: {"name": str, "emails": [lowercase addresses, primary first]}}
-    from one page of /lists/<id>/people?include=emails."""
-    emails = {}
+    """{person_id: {"name", "emails", "phones", "first_names"}} from one page of
+    /lists/<id>/people?include=emails,phone_numbers. Emails are lowercase and
+    phones are 10 digits, primary first."""
+    found = {"Email": {}, "PhoneNumber": {}}
     for inc in page.get("included", []):
-        if inc.get("type") != "Email":
-            continue
         a = inc.get("attributes", {})
-        addr = (a.get("address") or "").strip().lower()
-        if addr:
-            emails[inc["id"]] = (addr, bool(a.get("primary")))
+        if inc.get("type") == "Email":
+            value = (a.get("address") or "").strip().lower() or None
+        elif inc.get("type") == "PhoneNumber":
+            value = norm_phone(a.get("number"))
+        else:
+            continue
+        if value:
+            found[inc["type"]][inc["id"]] = (value, bool(a.get("primary")))
+
+    def values(p, rel, kind):
+        refs = p.get("relationships", {}).get(rel, {}).get("data", []) or []
+        hits = sorted((found[kind][r["id"]] for r in refs if r.get("id") in found[kind]),
+                      key=lambda v: not v[1])          # primary first
+        out = []
+        for v, _ in hits:
+            if v not in out:
+                out.append(v)
+        return out
+
     out = {}
     for p in page.get("data", []):
         a = p.get("attributes", {})
         name = a.get("name") or " ".join(
             x for x in (a.get("first_name"), a.get("last_name")) if x) or f"Person {p['id']}"
-        refs = p.get("relationships", {}).get("emails", {}).get("data", []) or []
-        found = [emails[r["id"]] for r in refs if r.get("id") in emails]
-        found.sort(key=lambda e: not e[1])            # primary address first
-        seen, addrs = set(), []
-        for addr, _ in found:
-            if addr not in seen:
-                seen.add(addr)
-                addrs.append(addr)
-        out[p["id"]] = {"name": name, "emails": addrs}
+        firsts = {_first(a.get(k)) for k in ("first_name", "nickname", "given_name")} | {_first(name)}
+        out[p["id"]] = {"name": name,
+                        "emails": values(p, "emails", "Email"),
+                        "phones": values(p, "phone_numbers", "PhoneNumber"),
+                        "first_names": firsts - {""}}
     return out
+
+
+def match(people, by_email, by_phone=None, slack_firsts=None):
+    """Match each Planning Center person to a Slack account.
+
+    Email first. Then phone, but only when the Slack account's first name agrees
+    with the person's first name or nickname: households often share a number,
+    and a phone match alone could put a husband in the women's channel.
+
+    Returns ({person_id: slack id or None}, [(person name, slack id)] phone
+    matches whose names disagree: reported, never added)."""
+    by_phone, slack_firsts = by_phone or {}, slack_firsts or {}
+    ids, maybes = {}, []
+    for pid, p in people.items():
+        sid = next((by_email[e] for e in p["emails"] if e in by_email), None)
+        if not sid:
+            for ph in p.get("phones", []):
+                cand = by_phone.get(ph)
+                if not cand:
+                    continue
+                if p.get("first_names", set()) & slack_firsts.get(cand, set()):
+                    sid = cand
+                    break
+                if (p["name"], cand) not in maybes:
+                    maybes.append((p["name"], cand))
+        ids[pid] = sid
+    taken = {s for s in ids.values() if s}
+    return ids, [m for m in maybes if m[1] not in taken]
 
 
 def plan(people, slack_ids, members, ignore=()):
@@ -105,9 +155,13 @@ def report_text(results):
             lines.append("• In the channel but not on the list (not removed): "
                          + ", ".join(names.get(s, s) for s in p["extra"]))
         if p["no_slack"]:
-            lines.append("• On the list but no Slack account found for their email: "
+            lines.append("• On the list but no Slack account found by email or phone: "
                          + ", ".join(p["no_slack"]))
-        if not (p["invite"] or p["extra"] or p["no_slack"]):
+        if p.get("maybe"):
+            lines.append("• Same phone number but a different first name (not added; add the "
+                         "person's email to Slack or Planning Center to link them): "
+                         + ", ".join(f"{n} → {names.get(s, s)}" for n, s in p["maybe"]))
+        if not (p["invite"] or p["extra"] or p["no_slack"] or p.get("maybe")):
             lines.append("• All in step.")
     return "\n".join(lines)
 
@@ -129,7 +183,7 @@ def _pco_get(url):
 
 
 def fetch_list_people(list_id):
-    url = f"{PCO_API}/lists/{list_id}/people?include=emails&per_page=100"
+    url = f"{PCO_API}/lists/{list_id}/people?include=emails,phone_numbers&per_page=100"
     people = {}
     while url:
         page = _pco_get(url)
@@ -190,8 +244,9 @@ def channel_members(channel_id):
 
 
 def slack_users():
-    """({email: user id}, {user id: display name}, {ids of bots and deactivated users})."""
-    by_email, names, skip, cursor = {}, {}, set(), ""
+    """{"by_email", "by_phone", "firsts", "names", "skip"} for the workspace.
+    A phone number on more than one Slack account is dropped (can't tell whose)."""
+    by_email, phones, firsts, names, skip, cursor = {}, {}, {}, {}, set(), ""
     while True:
         r = slack("users.list", limit=200, cursor=cursor)
         if not r.get("ok"):
@@ -204,14 +259,16 @@ def slack_users():
                 continue
             if prof.get("email"):
                 by_email[prof["email"].lower()] = u["id"]
+            ph = norm_phone(prof.get("phone"))
+            if ph:
+                phones.setdefault(ph, set()).add(u["id"])
+            firsts[u["id"]] = {_first(prof.get(k)) for k in
+                               ("first_name", "real_name", "display_name")} - {""}
         cursor = r.get("response_metadata", {}).get("next_cursor")
         if not cursor:
-            return by_email, names, skip
-
-
-def match(people, by_email):
-    return {pid: next((by_email[e] for e in p["emails"] if e in by_email), None)
-            for pid, p in people.items()}
+            by_phone = {ph: next(iter(ids)) for ph, ids in phones.items() if len(ids) == 1}
+            return {"by_email": by_email, "by_phone": by_phone, "firsts": firsts,
+                    "names": names, "skip": skip}
 
 
 # --- main --------------------------------------------------------------------
@@ -225,7 +282,8 @@ def main():
     groups = json.load(open(CONFIG))["groups"]
 
     channels = find_channels({g["slack_channel"] for g in groups})
-    by_email, names, skip = slack_users()
+    users = slack_users()
+    names, skip = users["names"], users["skip"]
     me = slack("auth.test").get("user_id")
 
     results, problems = [], 0
@@ -238,10 +296,13 @@ def main():
             continue
         people = fetch_list_people(g["pco_list_id"])
         members = channel_members(cid)
-        p = plan(people, match(people, by_email), members, ignore=skip | {me})
+        ids, maybes = match(people, users["by_email"], users["by_phone"], users["firsts"])
+        p = plan(people, ids, members, ignore=skip | {me})
+        p["maybe"] = maybes
         # Counts only: the Actions log of this public repo is public.
         print(f"{label}: {len(people)} on the list, {len(members)} in the channel, "
               f"{len(p['invite'])} to invite, {len(p['no_slack'])} without Slack, "
+              f"{len(maybes)} phone matches with a different first name (not added), "
               f"{len(p['extra'])} in the channel but not on the list")
         if p["invite"] and not dry:
             r = slack("conversations.invite", http="POST", channel=cid, users=",".join(p["invite"]))
@@ -253,7 +314,7 @@ def main():
         results.append((g, p, names))
 
     report_to = os.environ.get("SLACK_REPORT_USER")
-    anything = any(p["invite"] or p["extra"] or p["no_slack"] for _, p, _ in results)
+    anything = any(p["invite"] or p["extra"] or p["no_slack"] or p["maybe"] for _, p, _ in results)
     if report_to and results and report_due(os.environ.get("REPORT")) and (anything or os.environ.get("REPORT") == "always"):
         text = report_text(results)
         if dry:

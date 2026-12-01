@@ -7,7 +7,7 @@ Run: python test_slack_groups_sync.py
 import sys
 from datetime import datetime, timezone
 
-from slack_groups_sync import people_from_list_page, plan, report_due, report_text, match
+from slack_groups_sync import people_from_list_page, plan, report_due, report_text, match, norm_phone
 
 PASS = FAIL = 0
 
@@ -45,9 +45,45 @@ check("name built from first/last", people["2"]["name"], "Bo Test")
 check("no emails -> empty list", people["2"]["emails"], [])
 
 by_email = {"ann@work.example": "UANN", "cy@x.example": "UCY"}
-ids = match(people, by_email)
+ids, maybes = match(people, by_email)
 check("matched on a secondary address", ids["1"], "UANN")
 check("unmatched person -> None", ids["2"], None)
+
+# --- phone numbers ---
+check("phone: formats reduce to 10 digits", norm_phone("+1 (919) 555-0142"), "9195550142")
+check("phone: too short ignored", norm_phone("555-0142"), None)
+ppage = {
+    "data": [
+        {"id": "7", "attributes": {"first_name": "William", "nickname": "Bill", "last_name": "Ex"},
+         "relationships": {"emails": {"data": []}, "phone_numbers": {"data": [{"id": "p7"}]}}},
+        {"id": "8", "attributes": {"first_name": "Dana", "last_name": "Ex"},
+         "relationships": {"emails": {"data": []}, "phone_numbers": {"data": [{"id": "p8"}]}}},
+        {"id": "9", "attributes": {"first_name": "Eve", "last_name": "Ex"},
+         "relationships": {"emails": {"data": [{"id": "e9"}]}, "phone_numbers": {"data": [{"id": "p9"}]}}},
+    ],
+    "included": [
+        {"type": "PhoneNumber", "id": "p7", "attributes": {"number": "919.555.0101", "primary": True}},
+        {"type": "PhoneNumber", "id": "p8", "attributes": {"number": "(919) 555-0101", "primary": True}},
+        {"type": "PhoneNumber", "id": "p9", "attributes": {"number": "9195550199", "primary": True}},
+        {"type": "Email", "id": "e9", "attributes": {"address": "eve@x.example", "primary": True}},
+    ],
+}
+pp = people_from_list_page(ppage)
+check("phone: read from the list page", pp["7"]["phones"], ["9195550101"])
+check("phone: nickname counts as a first name", "bill" in pp["7"]["first_names"], True)
+by_phone = {"9195550101": "UBILL", "9195550199": "USOMEONE"}
+firsts = {"UBILL": {"bill"}, "USOMEONE": {"zed"}}
+pids, pmaybe = match(pp, {"eve@x.example": "UEVE"}, by_phone, firsts)
+check("phone: matched when first names agree (nickname)", pids["7"], "UBILL")
+check("phone: shared household number with another name -> not added", pids["8"], None)
+check("phone: email wins over phone", pids["9"], "UEVE")
+check("phone: mismatch for someone already matched is not reported", pmaybe, [])
+pids2, pmaybe2 = match({"8": pp["8"]}, {}, by_phone, firsts)
+check("phone: name mismatch reported as a possible match", pmaybe2, [("Dana Ex", "UBILL")])
+check("report: possible matches named, nobody added",
+      "Dana Ex → Bill Ex" in report_text([({"slack_channel": "c", "pco_list_name": "l"},
+                                            {"invite": [], "extra": [], "no_slack": [],
+                                             "maybe": pmaybe2}, {"UBILL": "Bill Ex"})]), True)
 
 p = plan(people, ids, members={"UCY", "UOLD", "UBOT"}, ignore={"UBOT"})
 check("invite only those not in the channel", p["invite"], ["UANN"])
