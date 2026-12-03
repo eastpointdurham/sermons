@@ -32,7 +32,7 @@ Drive "Sermons" folder into a private YouTube draft, a podcast MP3, a transcript
 
 - `weekly_email.yml` (Fridays 7:37am ET) → `weekly_email.py`: builds the weekly email
   into Drive "Weekly Emails" (next to "Sermons"): a Google Doc to paste into a Planning
-  Center email, plus a designed .html. Staff message = text under the dashed line in the
+  Center email, a designed .html and a plain-text .txt. Staff message = text under the dashed line in the
   Doc "Weekly Email Message" there. Also: last week's sermon, Sunday's setlist (Services
   plan, songs linked via `song_links.json`, new ones found with YOUTUBE_API_KEY), public
   Church Center events (six weeks), prayer/visit/give from `links.json`. Never sends.

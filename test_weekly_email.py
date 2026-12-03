@@ -117,5 +117,12 @@ check("preheader adds to subject", we.preheader_line(sermon, songs, rest),
       "Catch up on \u201cJesus & Us\u201d, hear Sunday's songs and see 1 thing coming up.")
 check("reply invitation", "Just reply to this email" in simple and "Just reply to this email" in full, True)
 
+text = we.render_text(d)
+check("text: no html tags", "<p" not in text and "<a " not in text and "&amp;" not in text, True)
+check("text: title as written", "Jesus & Us" in text, True)
+check("text: links spelled out", all(u in text for u in ("watch?v=vid123", "watch?v=cached", "https://cc/2", "https://give", "https://pray", "https://visit")), True)
+check("text: message kept as typed", "Hello <friends>" in text, True)
+check("text: placeholder when no message", "[Staff message" in we.render_text(blank), True)
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

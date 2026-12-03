@@ -24,6 +24,8 @@ What it makes, in Drive "Weekly Emails"
     links carry over.
   - "<date> Weekly Email.html": the designed version, for Mailchimp or any
     tool that takes HTML.
+  - "<date> Weekly Email.txt": a plain-text version with no HTML at all (links
+    spelled out), for a text-only send or the plain-text part of an email.
   Nothing is ever sent. The staff message and event details stay in Drive,
   never in this public repo.
 
@@ -455,6 +457,51 @@ def render_simple(d):
             f"</head><body>\n{body}\n</body></html>\n")
 
 
+TEXT_PLACEHOLDER = ("[Staff message: write this week's message in the \"Weekly Email Message\" "
+                    "doc in Drive, folder \"Weekly Emails\".]")
+
+
+def render_text(d):
+    """No HTML at all: plain paragraphs, links spelled out on their own lines."""
+    sunday, special = d["sunday"], d.get("special")
+    L = d["links"]
+    out = [f"Subject: {d['subject']}", ""]
+    out += [p + "\n" for p in (d.get("message") or [TEXT_PLACEHOLDER])]
+
+    title = f"{special} · " if special else ""
+    out += ["THIS SUNDAY",
+            f"{title}{long_day(sunday)} · {SUNDAY_TIME}",
+            f"{SUNDAY_PLACE} · {SUNDAY_ADDRESS}",
+            f"Plan your visit: {L['visit']}", ""]
+
+    s = d.get("sermon")
+    if s:
+        meta = " · ".join(x for x in (s.get("scripture"), s.get("preacher")) if x)
+        out += ["LAST WEEK'S MESSAGE", s["title"] + (f" · {meta}" if meta else ""),
+                f"Watch: {s['url']}", ""]
+
+    if d.get("songs"):
+        out += ["SUNDAY'S SETLIST", "Listen ahead and come ready to sing."]
+        for i, x in enumerate(d["songs"], 1):
+            out += [f"{i}. {x['title']}", f"   {x['url']}"]
+        out.append("")
+
+    if d.get("events"):
+        out.append("COMING UP")
+        for e in d["events"]:
+            out += [f"{e['name']} · {when(e)}", f"   {e['url']}"]
+        out.append("")
+
+    out += ["HOW CAN WE PRAY FOR YOU?",
+            "Our prayer team and staff would love to pray for you. Requests stay private.",
+            L["prayer"], "",
+            "Have a question, or something to share? Just reply to this email.", "",
+            "GIVE", GIVE_LINE, L["give"], "",
+            f"Eastpoint Church · Sundays at {SUNDAY_TIME} · {SUNDAY_PLACE}",
+            f"{SUNDAY_ADDRESS}, NC 27703 · eastpointdurham.com", ""]
+    return "\n".join(out)
+
+
 # --- assembling -------------------------------------------------------------
 
 def site_links(config):
@@ -602,7 +649,7 @@ def main():
         message = parse_message(read_message(drive, folder))
 
     d = build_email(sunday, message or [], sermon, songs, events, config)
-    designed, simple = render_designed(d), render_simple(d)
+    designed, simple, text = render_designed(d), render_simple(d), render_text(d)
     name = f"{sunday:%Y-%m-%d} Weekly Email"
     print(f"Weekly email for {sunday}: message {'yes' if message else 'placeholder'}, "
           f"{len(d['songs'])} song(s), {len(d['events'])} event(s)")
@@ -610,14 +657,15 @@ def main():
     if drive:
         doc = save(drive, folder, name, simple, "text/html", as_doc=True)
         save(drive, folder, f"{name}.html", designed, "text/html")
+        save(drive, folder, f"{name}.txt", text, "text/plain")
         print(f"Saved to Drive '{FOLDER_NAME}': {doc}")
     else:
         out_dir = out_dir or "weekly_email_out"
         os.makedirs(out_dir, exist_ok=True)
-        for suffix, html in ((".html", designed), (" (paste).html", simple)):
+        for suffix, content in ((".html", designed), (" (paste).html", simple), (".txt", text)):
             with open(os.path.join(out_dir, name + suffix), "w", encoding="utf-8") as f:
-                f.write(html)
-        print(f"Wrote {out_dir}/{name}.html and (paste).html")
+                f.write(content)
+        print(f"Wrote {out_dir}/{name}.html, (paste).html and .txt")
 
 
 if __name__ == "__main__":
