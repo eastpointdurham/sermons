@@ -30,6 +30,16 @@ Drive "Sermons" folder into a private YouTube draft, a podcast MP3, a transcript
   anyone to the workspace, never removes. Every Monday it sends a private DM to
   SLACK_REPORT_USER with names. The log shows counts only (public repo).
 
+- `weekly_email.yml` (Fridays 7:37am ET) → `weekly_email.py`: builds the weekly email
+  into Drive "Weekly Emails" (next to "Sermons"): a Google Doc to paste into a Planning
+  Center email, plus a designed .html. Staff message = text under the dashed line in the
+  Doc "Weekly Email Message" there. Also: last week's sermon, Sunday's setlist (Services
+  plan, songs linked via `song_links.json`, new ones found with YOUTUBE_API_KEY), public
+  Church Center events (six weeks), prayer/visit/give from `links.json`. Never sends.
+  Header logo: `email/logo-horizontal-offwhite.png` (official lockup, served by GitHub
+  Pages). Type follows the brand guide: Oakes Grotesk if installed, else Archivo.
+  Local preview: `WEEKLY_EMAIL_OUT=out python3 weekly_email.py`.
+
 ## ElevenLabs (`eleven.py`, ELEVENLABS_API_KEY, Creator plan)
 - Scribe transcribes each sermon once, in the reels run (verbatim, so it also finds
   the ums); Whisper is the fallback. `build_site.py` reads that transcript from the
@@ -80,7 +90,7 @@ Mint tokens with `python3 get_refresh_token.py drive|youtube`.
 - Never commit media, fonts, tokens, or unpublished sermon text (public repo).
   `Claude outputs/`, `social/fonts/`, `social_out/` are gitignored.
 - Keep `opencv-python-headless<5` (OpenCV 5 removed the Haar face detector).
-- Run all five `test_*.py` scripts before pushing.
+- Run all six `test_*.py` scripts before pushing.
 - Never paste sermon text, member names or private details into GitHub issues or
   commit messages; the repo is public.
 - Never print or share secret values. Collaborators run workflows with the repo's

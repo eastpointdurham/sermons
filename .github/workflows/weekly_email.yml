@@ -1,0 +1,44 @@
+name: Build Weekly Email
+
+on:
+  schedule:
+    # Fridays at 7:37 am Eastern (12:37 UTC in winter), off the hour so GitHub doesn't drop it.
+    - cron: '37 12 * * 5'
+  workflow_dispatch:      # rebuild any time, e.g. after editing the staff message
+
+concurrency:
+  group: weekly-email
+  cancel-in-progress: false
+
+permissions:
+  contents: write         # to commit song_links.json when new songs are looked up
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: pip install google-api-python-client google-auth
+      - name: Build the weekly email into Drive "Weekly Emails"
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          PCO_APP_ID: ${{ secrets.PCO_APP_ID }}
+          PCO_SECRET: ${{ secrets.PCO_SECRET }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: python weekly_email.py
+      - name: Save new song links
+        run: |
+          git config --global user.name "GitHub Actions"
+          git config --global user.email "actions@github.com"
+          git add song_links.json
+          git diff --staged --quiet && echo "No new songs." || (
+            git commit -m "Weekly email: remember YouTube links for new songs" &&
+            git pull --rebase &&
+            git push
+          )
