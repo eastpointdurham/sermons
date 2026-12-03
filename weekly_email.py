@@ -301,23 +301,20 @@ def render_designed(d):
     sermon_html = ""
     s = d.get("sermon")
     if s:
-        meta = " · ".join(x for x in (s.get("scripture"), s.get("preacher")) if x)
         # maxresdefault is true 16:9 (hqdefault has black bars). Sermons go up in HD and
-        # are a week old by now, so it exists.
+        # are a week old by now, so it exists. The thumbnail carries the title and
+        # scripture, so only the link goes underneath; the alt text names it for
+        # anyone whose images are off.
         thumb = f"https://i.ytimg.com/vi/{escape(s['id'], quote=True)}/maxresdefault.jpg"
+        meta = " · ".join(x for x in (s.get("scripture"), s.get("preacher")) if x)
+        alt = f"{s['title']}" + (f" ({meta})" if meta else "")
         sermon_html = f"""
   <tr><td class="pad" style="padding:8px 40px 28px;">
     <p style="margin:0 0 10px; color:#778472; font-size:12px; letter-spacing:2px;">LAST WEEK'S MESSAGE</p>
     <a href="{escape(s['url'], quote=True)}" style="text-decoration:none; color:#1a1a1a;">
-      <img src="{thumb}" width="520" alt="Watch {escape(s['title'], quote=True)} on YouTube" style="display:block; width:100%; max-width:520px; height:auto; border:0;">
+      <img src="{thumb}" width="520" alt="{escape(alt, quote=True)}" style="display:block; width:100%; max-width:520px; height:auto; border:0; font-size:18px; font-weight:bold;">
     </a>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff; border-left:4px solid #d3b27e;">
-      <tr><td style="padding:16px 20px;">
-        <p style="margin:0 0 4px; font-size:19px; font-weight:bold;">{escape(s['title'])}</p>
-        <p style="margin:0 0 12px; color:#43433f; font-size:14px;">{escape(meta)}</p>
-        {_a(s['url'], 'Watch on YouTube →', 'color:#1a1a1a; font-size:14px; font-weight:bold;')}
-      </td></tr>
-    </table>
+    <p style="margin:14px 0 0;">{_a(s['url'], 'Watch on YouTube →', 'color:#1a1a1a; font-size:16px; font-weight:bold;')}</p>
   </td></tr>"""
 
     songs = d.get("songs") or []
