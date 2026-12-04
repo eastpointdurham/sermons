@@ -1,16 +1,16 @@
 [
   {
-    "name": "Men's Discipleship Gathering",
-    "starts_at": "2026-12-04T11:00:00Z",
-    "ends_at": "2026-12-04T12:30:00Z",
-    "all_day": false,
-    "url": "https://eastpoint-durham-507747.churchcenter.com/calendar/event/243162991"
-  },
-  {
     "name": "Youth Christmas Party",
     "starts_at": "2026-12-06T05:00:00Z",
     "ends_at": "2026-12-07T04:59:59Z",
     "all_day": true,
     "url": "https://eastpoint-durham-507747.churchcenter.com/calendar/event/242607614"
+  },
+  {
+    "name": "Explore Eastpoint",
+    "starts_at": "2027-01-23T14:00:00Z",
+    "ends_at": "2027-01-23T16:00:00Z",
+    "all_day": false,
+    "url": "https://eastpoint-durham-507747.churchcenter.com/calendar/event/244447014"
   }
 ]
