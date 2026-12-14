@@ -1,0 +1,23 @@
+{
+  "_note": "YouTube video for each song in the weekly email's setlist, keyed by Planning Center song id. New songs are looked up automatically; change a 'url' to pick a different video.",
+  "31044930": {
+    "title": "Hallelujah For The Cross",
+    "url": "https://www.youtube.com/watch?v=npe6gqweNUk",
+    "video_title": "Chris McClarney - Hallelujah For The Cross (Live)"
+  },
+  "28890878": {
+    "title": "Who Else (Live)",
+    "url": "https://www.youtube.com/watch?v=QufS8jLfCj8",
+    "video_title": "Who Else | Gateway Worship ft. Zac Rowe | Live"
+  },
+  "28775295": {
+    "title": "Trust and Obey",
+    "url": "https://www.youtube.com/watch?v=V3E0GTJZQmw",
+    "video_title": "CXMMXNS, CAIN - Trust and Obey (Lyric Video)"
+  },
+  "28949195": {
+    "title": "I Don't Have Much",
+    "url": "https://www.youtube.com/watch?v=eXCNAKs0ZpA",
+    "video_title": "I Don't Have Much (feat. Jess Ray & Taylor Leonhardt)"
+  }
+}
