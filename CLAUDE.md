@@ -23,6 +23,11 @@ Drive "Sermons" folder into a private YouTube draft, a podcast MP3, a transcript
   Google Doc plan, plan.json and transcript_words.json. The workflow's `cut` input
   (natural | both) and `style` in brand.json bring back the other versions.
 
+- `upload_short.yml` (manual) → `upload_short.py`: once a reel is picked, uploads it from
+  Social Drafts to YouTube as a PRIVATE Short (inputs: Sunday or "latest", reel number(s)),
+  with the Shorts title/description from plan.json and the full sermon's link in place of
+  "link in bio". The Short's id is written back to plan.json (force=true to upload again).
+
 - `slack_groups.yml` (daily) → `slack_groups_sync.py`: PCO People lists "Eastpoint
   Men"/"Eastpoint Women" → #men-at-eastpoint/#women-at-eastpoint (`slack_groups.json`).
   Matched by email, then phone (a phone match also needs the first name to agree, since

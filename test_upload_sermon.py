@@ -279,7 +279,8 @@ check("week before the block keeps its series", plan3[date(2025, 11, 22)]["serie
 _credit = "Artwork used with permission from Scott Erickson (@Scottthepainter)."
 check("note for a dated Sunday", U.description_note(date(2026, 11, 29)), _credit)
 check("no note for other Sundays", U.description_note(date(2026, 11, 22)), "")
-check("note found by video id", U.description_note(video_id="gfY5matiTUk"), _credit)
+_vid = next(r["video_id"] for r in __import__("json").load(open(U.STATE_FILE)) if r["service_date"] == "2026-11-29")
+check("note found by video id", U.description_note(video_id=_vid), _credit)
 check("no note for an unknown video", U.description_note(video_id="nope"), "")
 _desc = U.build_description({"title": "The God who Sees", "scripture": "Gen 16:13", "series": "The God Who\u2026",
                              "preacher": "Peter Frey", "guest": False}, date(2026, 11, 29))
@@ -306,6 +307,36 @@ with _tf.TemporaryDirectory() as _d:
     _out = TH.fit_for_youtube(_src, _os.path.join(_d, "out.jpg"))
     check("custom thumbnail sized for YouTube", _Im.open(_out).size, (1280, 720))
     check("custom thumbnail under 2 MB", _os.path.getsize(_out) < 2_000_000, True)
+
+# YouTube Shorts from a chosen reel (upload_short.py) ----------------------
+import upload_short as US                                       # noqa: E402
+_fold = [{"name": "2026-12-06 The God Who Brings Peace"}, {"name": "2026-12-13 Sermon"},
+         {"name": "notes"}, {"name": "2026-11-29 The God who Sees"}]
+check("short: drafts folder by date", US.pick_folder(_fold, "2026-12-06")["name"], "2026-12-06 The God Who Brings Peace")
+check("short: latest drafts folder", US.pick_folder(_fold, "latest")["name"], "2026-12-13 Sermon")
+check("short: no folder for that date", US.pick_folder(_fold, "2026-12-20"), None)
+check("short: reel numbers", US.parse_reels("1, 3 3"), [1, 3])
+_st = [{"service_date": "2026-12-13", "video_id": "abc123"}]
+check("short: full sermon link", US.sermon_link("2026-12-13", _st), "https://youtu.be/abc123")
+check("short: no sermon on record", US.sermon_link("2026-12-20", _st), "")
+_clip = {"n": 1, "hook": "Hook", "youtube_title": "What if your grip is costing you joy? #shorts",
+         "youtube_description": "Two sentences. Full message: link in bio", "scripture": "Gen 22:14"}
+_t, _d, _tg = US.short_metadata(_clip, "https://youtu.be/abc123")
+check("short: title from the plan", _t, "What if your grip is costing you joy? #shorts")
+check("short: link in bio becomes the sermon link", "Full message: https://youtu.be/abc123" in _d and "link in bio" not in _d, True)
+check("short: church footer", "Plan a visit" in _d, True)
+_t2, _d2, _ = US.short_metadata({"hook": "A hook", "youtube_description": "Words."}, "https://youtu.be/x")
+check("short: #shorts added when missing", _t2, "A hook #shorts")
+check("short: link added when the plan has none", _d2.startswith("Words.\n\nFull message: https://youtu.be/x"), True)
+_t3, _d3, _ = US.short_metadata({"youtube_title": "word " * 40, "youtube_description": "Full message: link in bio"}, "")
+check("short: long title kept under 100 with #shorts", len(_t3) <= 100 and _t3.endswith(" #shorts"), True)
+check("short: no sermon yet, link in bio stays", "link in bio" in _d3, True)
+check("short: the bold reel file", US.reel_file({"files": {"bold": "r1.mp4"}, "file": "r1.mp4"},
+      [{"name": "plan.json"}, {"name": "r1.mp4", "id": "f"}])["id"], "f")
+check("short: missing reel file", US.reel_file({"files": {"bold": "r9.mp4"}}, [{"name": "r1.mp4"}]), None)
+_wf = open(os.path.join(os.path.dirname(os.path.abspath(U.__file__)), ".github/workflows/upload_short.yml")).read()
+check("short workflow never makes anything public", "public" not in _wf.replace("made public", "").replace("nothing is\n# made", ""), True)
+check("short upload is private", "\"privacyStatus\": \"private\"" in open(U.__file__).read(), True)
 
 # soundboard audio ---------------------------------------------------------
 import board_audio as BA                                       # noqa: E402
