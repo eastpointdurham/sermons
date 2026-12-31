@@ -7,3 +7,4 @@ Claude outputs/
 .DS_Store
 .env
 .env.*
+weekly_email_out/
